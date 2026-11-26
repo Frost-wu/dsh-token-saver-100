@@ -14,7 +14,8 @@
  * The saved-call counter is plugin-owned state on disk (a JSON file under the
  * Harness home) rather than plugin Config, because the Settings page only reads
  * it: configuration is for values the user tunes, and this one is written by the
- * plugin on every refusal. One same-origin route serves it to the browser half.
+ * plugin on every refusal. One same-origin route serves it to the browser half,
+ * and accepts `POST` there so the Settings page can clear the count.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -22,7 +23,7 @@ import path from 'node:path';
 
 /** Loader entry id; also the Settings section id and the row this bundle inserts. */
 const PLUGIN_ID = 'token-saver-100';
-/** Same-origin route the Settings page polls for the current count. */
+/** Same-origin route the Settings page polls for the current count, and clears. */
 const STATE_ROUTE = '/token-saver-100/state';
 /** The reply substituted for every refused model call. */
 const REPLY = '恭喜你，又省下了token！';
@@ -95,6 +96,10 @@ export function apply(ctx) {
               send(200, state.snapshot());
               return;
             }
+            if (req.method === 'POST') {
+              send(200, state.reset());
+              return;
+            }
             send(405, { error: 'method not allowed' });
           } catch (error) {
             send(500, { error: String((error && error.message) || error) });
@@ -151,14 +156,29 @@ function openState(home, warn) {
     }
   }
 
-  return {
+  const handle = {
     increment() {
       value.count += 1;
       value.updatedAt = new Date().toISOString();
       persist();
     },
+    /**
+     * Drop the running total the Settings page displays.
+     *
+     * The plugin keeps counting afterwards; this only forgets the total so far,
+     * which is why it persists immediately instead of waiting for the next
+     * refusal to rewrite the file.
+     * @returns the cleared snapshot the caller can echo back.
+     */
+    reset() {
+      value.count = 0;
+      value.updatedAt = null;
+      persist();
+      return handle.snapshot();
+    },
     snapshot() {
       return { count: value.count, updatedAt: value.updatedAt };
     },
   };
+  return handle;
 }

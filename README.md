@@ -13,6 +13,8 @@
   于是助手回复永远是「恭喜你，又省下了 token！」。
 - 设置页多出一个 **token立省100%** 分页，显示「当前共省 *n* 次可能的 token 消耗」，
   *n* 在每次拦截时 +1，并持久化在磁盘上，重启后继续累加。
+- 分页里有一个 **清除记录** 按钮，点一下把计数归零（归零同样立即落盘，重启后不会复活）；
+  点完继续正常计数。
 - 标题生成、上下文压缩等带 `purpose` 的后台请求**不受影响**，所以会话列表、压缩等
   功能仍然正常工作。
 
@@ -32,8 +34,8 @@ git clone https://github.com/Frost-wu/dsh-token-saver-100.git
 
 | 文件 | 职责 |
 | --- | --- |
-| `index.js` | Host 半边：挂 `llm/stream` 瀑布（`prepend: true`），命中即自造 chunk 流并 `increment()`；另外注册 `/token-saver-100/state` 同源 JSON 路由 |
-| `client.js` | 浏览器半边：往 `settings.section` 插一个分页，打开/轮询（4s）/切回标签页时刷新计数 |
+| `index.js` | Host 半边：挂 `llm/stream` 瀑布（`prepend: true`），命中即自造 chunk 流并 `increment()`；另外注册 `/token-saver-100/state` 同源 JSON 路由，`GET` 读计数、`POST` 清零 |
+| `client.js` | 浏览器半边：往 `settings.section` 插一个分页，打开/轮询（4s）/切回标签页时刷新计数，「清除记录」按钮向同一路由发 `POST` |
 | `cordis.patch.yml` | 往 Loader 里插入 `token-saver-100` 这一行 |
 | `locale/*.json` | 插件管理器和设置页的中英文标题、描述 |
 

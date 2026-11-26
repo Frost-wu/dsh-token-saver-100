@@ -1,6 +1,6 @@
 {
   "name": "dsh-token-saver-100",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "token立省100% — 拦截每一次模型调用并直接回一句「恭喜你，又省下了token！」，把省下的调用次数记在设置页里。",

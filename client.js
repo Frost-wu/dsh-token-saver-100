@@ -35,6 +35,10 @@ window.__ModuleLoader__.load({
         loading: '读取中…',
         failed: '读取计数失败',
         retry: '重试',
+        clear: '清除记录',
+        clearing: '清除中…',
+        cleared: '已清除，重新开始计数。',
+        clearFailed: '清除失败',
         persistHint: '计数保存在 DSH 数据目录里，重启后继续累加。',
       },
       en: {
@@ -48,6 +52,10 @@ window.__ModuleLoader__.load({
         loading: 'Loading…',
         failed: 'Could not read the count',
         retry: 'Retry',
+        clear: 'Clear count',
+        clearing: 'Clearing…',
+        cleared: 'Cleared — counting starts over.',
+        clearFailed: 'Could not clear the count',
         persistHint: 'The count is stored under the DSH data directory and keeps accumulating across restarts.',
       },
     };
@@ -80,6 +88,20 @@ window.__ModuleLoader__.load({
 }
 .ts100-retry:hover { background: var(--dsw-alias-bg-layer-2); }
 .ts100-retry:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.ts100-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-top: 4px;
+}
+.ts100-clear {
+  margin: 0; padding: 4px 12px; border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 6px; background: transparent; color: var(--dsw-alias-label-primary);
+  font: inherit; font-size: 12px; line-height: 18px; cursor: pointer;
+  white-space: nowrap;
+}
+.ts100-clear:hover { background: var(--dsw-alias-bg-layer-2); }
+.ts100-clear:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.ts100-clear:disabled { opacity: 0.55; cursor: default; background: transparent; }
+.ts100-cleared { font-size: 12px; line-height: 18px; color: var(--dsw-alias-brand-primary); }
 `;
 
     /**
@@ -93,12 +115,24 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Ask the Host half to forget the running total.
+     * @returns the cleared payload the route serves.
+     */
+    async function clearState() {
+      const response = await fetch(STATE_ROUTE, { method: 'POST', headers: { accept: 'application/json' } });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    }
+
+    /**
      * Render the saved-call total.
      * @param props - the settings section owner props plus the injected locale.
      * @returns the settings page for this plugin.
      */
     function TokenSaverPage({ t }) {
       const [state, setState] = useState({ status: 'loading' });
+      const [clearing, setClearing] = useState(false);
+      const [notice, setNotice] = useState(null);
       const load = useCallback(() => {
         let alive = true;
         readState()
@@ -126,6 +160,28 @@ window.__ModuleLoader__.load({
           document.removeEventListener('visibilitychange', onVisible);
         };
       }, [load]);
+
+      const clear = useCallback(async () => {
+        setClearing(true);
+        setNotice(null);
+        try {
+          const data = await clearState();
+          setState({ status: 'ready', count: Number(data?.count ?? 0), updatedAt: data?.updatedAt ?? null });
+          setNotice({ kind: 'ok', text: t('cleared') });
+        } catch (error) {
+          setNotice({ kind: 'error', text: `${t('clearFailed')}: ${String((error && error.message) || error)}` });
+        } finally {
+          setClearing(false);
+        }
+      }, [t]);
+
+      // The success hint is transient: the count line above already shows the
+      // result, so leave the confirmation long enough to be read and no longer.
+      useEffect(() => {
+        if (notice === null || notice.kind !== 'ok') return undefined;
+        const timer = setTimeout(() => setNotice(null), 4000);
+        return () => clearTimeout(timer);
+      }, [notice]);
 
       const count = state.count;
       const sentence = h(
@@ -160,7 +216,28 @@ window.__ModuleLoader__.load({
             : null,
           count === 0 ? h('div', { className: 'ts100-note' }, t('idleHint')) : null,
           state.updatedAt ? h('div', { className: 'ts100-meta' }, `${t('updatedAt')} · ${formatTime(state.updatedAt)}`) : null,
-          h('div', { className: 'ts100-note' }, t('persistHint')),
+          h(
+            'div',
+            { className: 'ts100-foot' },
+            h('div', { className: 'ts100-note' }, t('persistHint')),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'ts100-clear',
+                onClick: clear,
+                disabled: clearing || count === undefined,
+              },
+              clearing ? t('clearing') : t('clear'),
+            ),
+          ),
+          notice
+            ? h(
+                'div',
+                { className: notice.kind === 'error' ? 'ts100-error' : 'ts100-cleared', role: notice.kind === 'error' ? 'alert' : 'status' },
+                notice.text,
+              )
+            : null,
         ),
       );
     }
